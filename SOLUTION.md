@@ -1,31 +1,18 @@
 # Solution: Company Notes Feature
 
-## Feature Overview
-Added a "Company Notes" field to the MiniCRM application to allow users to add, edit, and save notes for each company.
+## Overview
+This feature allows users to add and edit internal notes for each company in the CRM. Notes are stored in the backend and displayed in the frontend.
 
-### Backend
-- Added `notes` field to the `Company` model.
-- Updated the `CompanySerializer` to include `notes`.
-- Updated API endpoints to allow PATCH/PUT for the notes.
+## Backend Changes
+- Added `notes` field to `Company` model
+- Included `notes` in the `CompanySerializer`
+- The API now supports fetching and updating notes
 
-### Frontend
-- Created a `CompanyNotes.vue` component.
-- Integrated with the API using `crmService`.
-- Notes can be added, edited, and saved directly from the company view.
+## Frontend Changes
+- On the Company detail page, a text area shows/edit notes
+- Uses API to persist notes via `crmService.updateCompany`
+- Provides immediate feedback on save success
 
-### Testing
-- Open the application.
-- Go to Companies > Select a company.
-- Add a note and save.
-- Refresh the page to ensure the note persists.
-
-### Design Decisions
-- Chose a text area for notes for simplicity.
-- Used Vue 3 `ref` and `v-model` for reactivity.
-- Backend uses Django REST Framework PATCH request for minimal data update.
-
-### How to Run
-1. Make sure backend server is running: `python manage.py runserver`
-2. Make sure frontend is running: `npm run serve`
-3. Access the application and navigate to Companies to test notes feature.
+## How to Test
+1. Run backend:
 
