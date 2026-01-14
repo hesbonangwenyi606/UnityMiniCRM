@@ -1,85 +1,14 @@
 from rest_framework import viewsets, status
-from rest_framework.decorators import api_view, action, permission_classes
+from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.authtoken.models import Token
-from django.contrib.auth import authenticate
-from django.contrib.auth.models import User
-from django.db.models import Count, Sum, Q
-from .models import Company, Contact, Deal, Task
-from .serializers import (
-    CompanySerializer, ContactSerializer, DealSerializer,
-    TaskSerializer, UserSerializer
-)
-
-
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def login_view(request):
-    username = request.data.get('username')
-    password = request.data.get('password')
-
-    user = authenticate(username=username, password=password)
-    if user:
-        token, created = Token.objects.get_or_create(user=user)
-        return Response({
-            'token': token.key,
-            'user': UserSerializer(user).data
-        })
-    return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
-
-
-@api_view(['POST'])
-def logout_view(request):
-    if request.user.is_authenticated:
-        request.user.auth_token.delete()
-    return Response({'message': 'Logged out successfully'})
-
-
-@api_view(['GET'])
-def dashboard_stats(request):
-    if not request.user.is_authenticated:
-        return Response({'error': 'Authentication required'}, status=status.HTTP_401_UNAUTHORIZED)
-
-    stats = {
-        'total_contacts': Contact.objects.count(),
-        'total_companies': Company.objects.count(),
-        'total_deals': Deal.objects.count(),
-        'total_tasks': Task.objects.count(),
-        'deals_by_stage': list(Deal.objects.values('stage').annotate(count=Count('id'))),
-        'total_deal_value': Deal.objects.aggregate(total=Sum('amount'))['total'] or 0,
-        'won_deals_value': Deal.objects.filter(stage='won').aggregate(total=Sum('amount'))['total'] or 0,
-        'pending_tasks': Task.objects.filter(status='pending').count(),
-        'overdue_tasks': Task.objects.filter(
-            due_date__lt=timezone.now(),
-            status__in=['pending', 'in_progress']
-        ).count() if 'timezone' in dir() else 0,
-    }
-    return Response(stats)
-
-
-from django.utils import timezone
-
-
-class CompanyViewSet(viewsets.ModelViewSet):
-    queryset = Company.objects.all()
-    serializer_class = CompanySerializer
-    permission_classes = [IsAuthenticated]
-
-    def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
-
-
-class ContactViewSet(viewsets.ModelViewSet):
-    queryset = Contact.objects.all()
-    serializer_class = ContactSerializer
-    permission_classes = [IsAuthenticated]
-
-    def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
-
+from rest_framework.permissions import IsAuthenticated
+from .models import Deal
+from .serializers import DealSerializer
 
 class DealViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for Deals with standard CRUD + custom stage update endpoint.
+    """
     queryset = Deal.objects.all()
     serializer_class = DealSerializer
     permission_classes = [IsAuthenticated]
@@ -87,11 +16,31 @@ class DealViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
+    @action(detail=True, methods=['patch'], url_path='update-stage')
+    def update_stage(self, request, pk=None):
+        """
+        PATCH /api/deals/<deal_id>/update-stage/
+        Body: { "stage": "<new_stage>" }
+        """
+        deal = self.get_object()
+        stage = request.data.get('stage')
 
-class TaskViewSet(viewsets.ModelViewSet):
-    queryset = Task.objects.all()
-    serializer_class = TaskSerializer
-    permission_classes = [IsAuthenticated]
+        # Validate stage
+        valid_stages = [choice[0] for choice in Deal.STAGE_CHOICES]
+        if stage not in valid_stages:
+            return Response(
+                {"error": f"Invalid stage. Must be one of {valid_stages}"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-    def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        deal.stage = stage
+        deal.save()
+
+        return Response(
+            {
+                "status": "Stage updated",
+                "deal_id": deal.id,
+                "stage": deal.stage
+            },
+            status=status.HTTP_200_OK
+        )
